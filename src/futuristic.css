@@ -340,6 +340,14 @@ input[type="checkbox"], input[type="radio"] { accent-color: #3ddbd4; }
 .health-monitor-panel { color: var(--fx-ink) !important; border: 1px solid rgba(102,180,216,.29) !important; background: linear-gradient(145deg,#101d36,#091428) !important; box-shadow: 0 30px 90px rgba(0,0,0,.56) !important; }
 .health-monitor-header, .health-monitor-toolbar { border-color: var(--fx-line) !important; }
 .health-monitor-header, .health-monitor-toolbar { background: linear-gradient(145deg,#101d36,#0c172d) !important; }
+.health-monitor-header, .health-monitor-toolbar { background: #ffffff !important; color: #17253b !important; }
+.health-monitor-header .health-monitor-kicker { color: #34516e !important; opacity: 1 !important; }
+.health-monitor-header h2 { color: #12305a !important; }
+.health-monitor-header p { color: #42536c !important; }
+.health-monitor-toolbar { background: #f7f9fc !important; }
+.metric-chip { color: #22344d !important; border-color: #c8d4e2 !important; background: #ffffff !important; }
+.metric-chip.active { color: #ffffff !important; border-color: #12305a !important; background: #12305a !important; }
+.health-close-btn { color: #15243b !important; border-color: #c7d1df !important; background: #ffffff !important; }
 .health-close-btn { color: #d7e8f6 !important; border-color: var(--fx-line) !important; background: rgba(17,35,59,.84) !important; }
 .metric-chip { color: #c2d4e8 !important; border-color: var(--fx-line) !important; background: rgba(8,16,33,.8) !important; }
 .metric-chip.active { color: #061924 !important; border-color: transparent !important; background: linear-gradient(105deg,var(--fx-cyan),var(--fx-teal)) !important; }
