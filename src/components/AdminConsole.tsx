@@ -110,6 +110,7 @@ export default function AdminConsole() {
       const saved = await refreshed.json();
       setItems(Array.isArray(saved.items) ? saved.items : []);
       setHistory(Array.isArray(saved.history) ? saved.history : []);
+      window.dispatchEvent(new Event("carepath:content-updated"));
       setMessage(`${item.title} ${action === "published" ? "published for everyone" : action === "updated" ? "updated" : action === "archived" ? "archived" : "restored"}.`);
       return true;
     } catch {
