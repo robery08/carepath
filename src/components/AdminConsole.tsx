@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Archive,
   ArrowDownToLine,
@@ -56,6 +56,31 @@ export default function AdminConsole() {
   const [filter, setFilter] = useState<"all" | "draft" | "published" | "archived">("all");
   const [showForm, setShowForm] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [backendReady, setBackendReady] = useState(false);
+  const [adminRole, setAdminRole] = useState<"owner" | "reviewer" | "">("");
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/admin/content", { credentials: "same-origin", headers: { accept: "application/json" } })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error || "admin_service_unavailable");
+        if (!active) return;
+        setItems(Array.isArray(payload.items) ? payload.items : []);
+        setHistory(Array.isArray(payload.history) ? payload.history : []);
+        setAdminRole(payload.user?.role === "owner" ? "owner" : "reviewer");
+        setBackendReady(true);
+        setMessage("Connected to protected shared content storage.");
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setBackendReady(false);
+        setMessage(error instanceof Error && error.message === "access_required"
+          ? "Sign in through the Cloudflare Access protected admin route to continue."
+          : "Shared admin storage is not connected yet. Local preview edits are disabled.");
+      });
+    return () => { active = false; };
+  }, []);
 
   const visibleItems = useMemo(() => items.filter((item) => filter === "all" || item.status === filter).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), [items, filter]);
   const publishedCount = items.filter((item) => item.status === "published").length;
@@ -63,24 +88,36 @@ export default function AdminConsole() {
 
   const setField = <K extends keyof Fields>(key: K, value: Fields[K]) => setForm((current) => ({ ...current, [key]: value }));
   const resetForm = () => { setForm(blank); setEditingId(""); setReviewed(false); setShowForm(false); };
-  const logChange = (action: CareContentChange["action"], item: CareContent, nextItems: CareContent[]) => {
-    const event: CareContentChange = {
-      id: localId("change"),
-      action,
-      contentTitle: item.title,
-      revision: item.revision,
-      at: nowIso(),
-      actor: "Admin preview · this browser",
-      snapshot: nextItems.filter((entry) => entry.status === "published"),
-    };
-    const nextHistory = [event, ...history].slice(0, 50);
-    const contentSaved = saveCareContent(nextItems);
-    const historySaved = saveCareContentHistory(nextHistory);
-    if (!contentSaved) { setMessage("Could not save this change. Check browser storage space and try again."); return false; }
-    setItems(nextItems);
-    setHistory(nextHistory);
-    setMessage(historySaved ? `${item.title} ${action === "published" ? "published on this device" : action === "updated" ? "updated" : action === "archived" ? "archived" : "restored"}.` : "Content saved, but the local change history could not be saved.");
-    return true;
+  const logChange = async (action: CareContentChange["action"], item: CareContent, nextItems: CareContent[]) => {
+    if (!backendReady || adminRole !== "owner") {
+      setMessage("Shared changes require the connected Cloudflare Access owner account.");
+      return false;
+    }
+    try {
+      const response = await fetch("/api/admin/content", {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ items: nextItems, action, contentTitle: item.title, revision: item.revision }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setMessage(payload.error === "owner_approval_required"
+          ? "Only the configured project owner can publish shared content."
+          : "The shared change could not be saved. Check the Cloudflare setup and try again.");
+        return false;
+      }
+      const refreshed = await fetch("/api/admin/content", { credentials: "same-origin", headers: { accept: "application/json" } });
+      if (!refreshed.ok) throw new Error("refresh_failed");
+      const saved = await refreshed.json();
+      setItems(Array.isArray(saved.items) ? saved.items : []);
+      setHistory(Array.isArray(saved.history) ? saved.history : []);
+      setMessage(`${item.title} ${action === "published" ? "published for everyone" : action === "updated" ? "updated" : action === "archived" ? "archived" : "restored"}.`);
+      return true;
+    } catch {
+      setMessage("The shared change could not be saved. Check the connection and try again.");
+      return false;
+    }
   };
 
   const collectForm = (): Fields => ({
@@ -119,7 +156,7 @@ export default function AdminConsole() {
     };
     const nextItems = existing ? items.map((item) => item.id === existing.id ? nextItem : item) : [nextItem, ...items];
     const action: CareContentChange["action"] = publish ? (existing?.status === "published" ? "updated" : "published") : "updated";
-    if (logChange(action, nextItem, nextItems)) resetForm();
+    void logChange(action, nextItem, nextItems).then((saved) => { if (saved) resetForm(); });
   };
 
   const editItem = (item: CareContent) => {
@@ -133,7 +170,7 @@ export default function AdminConsole() {
   const archiveItem = (item: CareContent) => {
     if (!window.confirm(`Archive “${item.title}”? It will no longer appear in Ask CARE CONNECTED.`)) return;
     const archived = { ...item, status: "archived" as const, updatedAt: nowIso() };
-    logChange("archived", archived, items.map((entry) => entry.id === item.id ? archived : entry));
+    void logChange("archived", archived, items.map((entry) => entry.id === item.id ? archived : entry));
   };
 
   const restoreChange = (event: CareContentChange) => {
@@ -141,21 +178,7 @@ export default function AdminConsole() {
     const restored = new Map(event.snapshot.map((item) => [item.id, { ...item, status: "published" as const }]));
     const nextItems = items.map((item) => restored.get(item.id) || (item.status === "published" ? { ...item, status: "archived" as const, updatedAt: nowIso() } : item));
     for (const [id, item] of restored) if (!nextItems.some((entry) => entry.id === id)) nextItems.unshift(item);
-    const historyEvent: CareContentChange = {
-      id: localId("change"),
-      action: "rollback",
-      contentTitle: event.contentTitle,
-      revision: event.revision,
-      at: nowIso(),
-      actor: "Admin preview · this browser",
-      snapshot: [...restored.values()],
-    };
-    const nextHistory = [historyEvent, ...history].slice(0, 50);
-    if (!saveCareContent(nextItems)) { setMessage("Could not restore the selected snapshot."); return; }
-    saveCareContentHistory(nextHistory);
-    setItems(nextItems);
-    setHistory(nextHistory);
-    setMessage("The selected published content was restored on this device.");
+    void logChange("rollback", { ...blank, title: event.contentTitle, revision: event.revision }, nextItems);
   };
 
   const exportHistory = () => {
@@ -170,13 +193,13 @@ export default function AdminConsole() {
   };
 
   return <div className="cp-admin-page">
-    <header className="cp-admin-hero"><span className="cp-admin-mark"><ShieldCheck size={24} /></span><div><span className="cp-eyebrow">CONTENT ADMIN · PREVIEW</span><h1>CARE CONNECTED Content Studio</h1><p>Prepare clear, source-linked learning cards and review the changes saved in this browser.</p></div><button className="cp-button light" onClick={() => { setForm(blank); setEditingId(""); setShowForm(true); }}><FilePlus2 size={16} /> New content</button></header>
+    <header className="cp-admin-hero"><span className="cp-admin-mark"><ShieldCheck size={24} /></span><div><span className="cp-eyebrow">CONTENT ADMIN · PROTECTED</span><h1>CARE CONNECTED Content Studio</h1><p>Prepare sourced learning cards for the shared CARE CONNECTED guide.</p></div><button className="cp-button light" disabled={!backendReady || adminRole !== "owner"} onClick={() => { setForm(blank); setEditingId(""); setShowForm(true); }}><FilePlus2 size={16} /> New content</button></header>
 
-    <div className="cp-admin-security-note" role="note"><ShieldAlert size={20} /><div><strong>This is a local prototype, not a secure admin account.</strong><p>There is no login or server here. Drafts, publications, and history are saved only in this browser; other users and the GitHub website will not receive them. Do not add patient details. A protected team admin and shared publishing need a backend, verified sign-in, and server-side audit storage.</p></div></div>
+    <div className="cp-admin-security-note" role="note"><ShieldAlert size={20} /><div><strong>{backendReady ? "Protected shared content is connected." : "Protected admin setup is required."}</strong><p>{backendReady ? "Changes are checked by Cloudflare Access and saved with a server-side change record. This editor is for public learning content only; never enter patient details." : "Shared editing is disabled until Cloudflare Access, the CARE_DB database binding, and admin settings are configured. Existing local preview content remains on this device."}</p></div></div>
 
-    <section className="cc-admin-access" aria-labelledby="cc-admin-access-title"><div className="cc-admin-access-head"><span className="cc-admin-lock"><LockKeyhole size={21} /></span><div><span className="cp-eyebrow">TEAM CONTROL · SECURITY SETUP REQUIRED</span><h2 id="cc-admin-access-title">A small, accountable admin team</h2><p>Designed for three named accounts: you as owner, plus two trusted reviewers. No passwords are stored in this public app.</p></div><span className="cc-admin-not-ready"><i /> Sign-in not connected</span></div><div className="cc-admin-seats"><article><span className="cc-admin-seat-number">01</span><span className="cc-admin-seat-icon owner"><ShieldCheck size={17} /></span><div><strong>Project owner</strong><small>Final approval · account owner</small></div><b>Not configured</b></article><article><span className="cc-admin-seat-number">02</span><span className="cc-admin-seat-icon"><Users size={17} /></span><div><strong>Trusted reviewer</strong><small>Checks source and plain-language wording</small></div><b>Not configured</b></article><article><span className="cc-admin-seat-number">03</span><span className="cc-admin-seat-icon"><Users size={17} /></span><div><strong>Trusted reviewer</strong><small>Second reviewer · can be revoked by owner</small></div><b>Not configured</b></article></div><div className="cc-admin-release"><div><span className="cp-eyebrow">SHARED UPDATE PATH · DESIGN PREVIEW</span><strong>Draft → source review → owner approval → publish to everyone</strong><small>Every published change should keep its editor, reviewers, timestamp, and rollback version.</small></div><span className="cc-admin-release-badge"><LockKeyhole size={14} /> Requires protected server</span></div><p className="cc-admin-access-foot"><Info size={14} /> The public GitHub Pages app cannot create secure logins, restrict seats, approve releases, or revoke devices. This preview shows the intended workflow; it is not active access control.</p></section>
+    <section className="cc-admin-access" aria-labelledby="cc-admin-access-title"><div className="cc-admin-access-head"><span className="cc-admin-lock"><LockKeyhole size={21} /></span><div><span className="cp-eyebrow">TEAM CONTROL · SECURITY SETUP REQUIRED</span><h2 id="cc-admin-access-title">A small, accountable admin team</h2><p>Designed for three named accounts: you as owner, plus two trusted reviewers. No passwords are stored in this public app.</p></div><span className={backendReady ? "cc-admin-ready" : "cc-admin-not-ready"}><i /> {backendReady ? (adminRole === "owner" ? "Owner connected" : "Reviewer connected") : "Sign-in not connected"}</span></div><div className="cc-admin-seats"><article><span className="cc-admin-seat-number">01</span><span className="cc-admin-seat-icon owner"><ShieldCheck size={17} /></span><div><strong>Project owner</strong><small>Final approval · account owner</small></div><b>Not configured</b></article><article><span className="cc-admin-seat-number">02</span><span className="cc-admin-seat-icon"><Users size={17} /></span><div><strong>Trusted reviewer</strong><small>Checks source and plain-language wording</small></div><b>Not configured</b></article><article><span className="cc-admin-seat-number">03</span><span className="cc-admin-seat-icon"><Users size={17} /></span><div><strong>Trusted reviewer</strong><small>Second reviewer · can be revoked by owner</small></div><b>Not configured</b></article></div><div className="cc-admin-release"><div><span className="cp-eyebrow">SHARED UPDATE PATH · DESIGN PREVIEW</span><strong>Draft → source review → owner approval → publish to everyone</strong><small>Every published change should keep its editor, reviewers, timestamp, and rollback version.</small></div><span className="cc-admin-release-badge"><LockKeyhole size={14} /> Requires protected server</span></div><p className="cc-admin-access-foot"><Info size={14} /> The public GitHub Pages app cannot create secure logins, restrict seats, approve releases, or revoke devices. This preview shows the intended workflow; it is not active access control.</p></section>
 
-    <div className="cp-admin-metrics"><article><span><BookOpenCheck size={18} /></span><strong>{publishedCount}</strong><small>Published on this device</small></article><article><span><FilePlus2 size={18} /></span><strong>{draftCount}</strong><small>Drafts awaiting review</small></article><article><span><History size={18} /></span><strong>{history.length}</strong><small>Local change records</small></article><button className="cp-button quiet" onClick={exportHistory}><ArrowDownToLine size={16} /> Export history</button></div>
+    <div className="cp-admin-metrics"><article><span><BookOpenCheck size={18} /></span><strong>{publishedCount}</strong><small>Published shared</small></article><article><span><FilePlus2 size={18} /></span><strong>{draftCount}</strong><small>Drafts awaiting review</small></article><article><span><History size={18} /></span><strong>{history.length}</strong><small>Server change records</small></article><button className="cp-button quiet" onClick={exportHistory} disabled={!backendReady}><ArrowDownToLine size={16} /> Export history</button></div>
 
     {message && <p className="cp-admin-status" role="status"><Check size={16} />{message}</p>}
 
@@ -196,14 +219,14 @@ export default function AdminConsole() {
         <label>Secure source link<input type="url" value={form.sourceUrl} onChange={(event) => setField("sourceUrl", event.target.value)} placeholder="https://…" /></label>
       </div>
       <div className="cp-admin-review-box"><strong>Before publishing</strong><label><input type="checkbox" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} /> I checked the linked source and wording; this is general education, has no dose or personal treatment instructions, and contains no user health record.</label><p>CARE CONNECTED will display this card as educational information. An admin checkbox does not independently verify a claim.</p></div>
-      <div className="cp-admin-form-actions"><button className="cp-button quiet" onClick={() => saveDraft(false)}><FilePlus2 size={15} /> Save draft</button><button className="cp-button primary" onClick={() => saveDraft(true)} disabled={!reviewed}><BookOpenCheck size={15} /> Publish on this device</button></div>
+      <div className="cp-admin-form-actions"><button className="cp-button quiet" onClick={() => saveDraft(false)} disabled={!backendReady || adminRole !== "owner"}><FilePlus2 size={15} /> Save draft</button><button className="cp-button primary" onClick={() => saveDraft(true)} disabled={!reviewed || !backendReady || adminRole !== "owner"}><BookOpenCheck size={15} /> Publish for everyone</button></div>
     </section>}
 
     <section className="cp-admin-list-section"><div className="cp-admin-section-heading"><div><span className="cp-eyebrow">CONTENT LIBRARY</span><h2>Guides and updates</h2></div><select aria-label="Filter content" value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)}><option value="all">All status</option><option value="draft">Drafts</option><option value="published">Published here</option><option value="archived">Archived</option></select></div>
       {visibleItems.length ? <div className="cp-admin-content-list">{visibleItems.map((item) => <article key={item.id} className="cp-admin-content-card"><div className="cp-admin-card-top"><span className={`cp-admin-status ${item.status}`}>{item.status}</span><small>REV {item.revision} · UPDATED {dateTime(item.updatedAt)}</small></div><h3>{item.title}</h3><p>{item.purposeEn || item.summaryEn}</p><a href={item.sourceUrl} target="_blank" rel="noreferrer">{item.sourceName}<ArrowRight size={13} /></a><div className="cp-admin-card-actions"><button className="cp-button quiet" onClick={() => editItem(item)}>Edit / review</button>{item.status !== "archived" && <button className="cp-button quiet" onClick={() => archiveItem(item)}><Archive size={14} /> Archive</button>}</div></article>)}</div> : <div className="cp-admin-empty"><span><BookOpenCheck size={22} /></span><strong>No content in this view yet</strong><p>Start with a sourced medicine explanation, condition guide, or evidence-based comfort tip.</p><button className="cp-button primary" onClick={() => { setForm(blank); setShowForm(true); }}>Create first card <ArrowRight size={14} /></button></div>}
     </section>
 
-    <section className="cp-admin-history"><button className="cp-admin-history-toggle" aria-expanded={showHistory} onClick={() => setShowHistory((value) => !value)}><span><History size={18} /> Local change history <small>{history.length} changes</small></span><span>{showHistory ? "Hide" : "Review"}</span></button>{showHistory && <div className="cp-admin-history-list">{history.length ? history.map((event) => <article key={event.id}><span className="cp-admin-history-icon"><History size={15} /></span><div><strong>{event.contentTitle}</strong><p>{event.action} · revision {event.revision} · {event.actor}</p><small>{dateTime(event.at)} · snapshot contains {event.snapshot.length} published cards</small></div><button className="cp-button quiet" onClick={() => restoreChange(event)}><RotateCcw size={14} /> Restore this version</button></article>) : <p className="cp-muted-copy">Published, edited, archived, and rollback actions will appear here.</p>}</div>}</section>
+    <section className="cp-admin-history"><button className="cp-admin-history-toggle" aria-expanded={showHistory} onClick={() => setShowHistory((value) => !value)}><span><History size={18} /> Local change history <small>{history.length} changes</small></span><span>{showHistory ? "Hide" : "Review"}</span></button>{showHistory && <div className="cp-admin-history-list">{history.length ? history.map((event) => <article key={event.id}><span className="cp-admin-history-icon"><History size={15} /></span><div><strong>{event.contentTitle}</strong><p>{event.action} · revision {event.revision} · {event.actor}</p><small>{dateTime(event.at)} · snapshot contains {event.snapshot.length} published cards</small></div><button className="cp-button quiet" onClick={() => restoreChange(event)}><RotateCcw size={14} /> Restore this version</button></article>) : <p className="cp-muted-copy">Published, edited, archived, and rollback actions are recorded in protected server storage.</p>}</div>}</section>
 
     <div className="cp-admin-footnote"><Stethoscope size={16} /><span>Shared, multi-user administration requires a secure server. This preview helps shape the workflow; it is not a clinical content approval system.</span><button onClick={() => setMessage("No patient records are displayed in this content editor. Sign-in, roles, shared publishing, and audit logs need a backend.")}><Info size={14} /> Privacy note</button></div>
   </div>;
