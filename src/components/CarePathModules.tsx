@@ -1277,6 +1277,7 @@ function Learn({ onNavigate }: Shared) {
 
 function SettingsPage({ profile, bump, medicines, readings, documents, onNavigate, onInstallApp }: Shared) {
   const [notice, setNotice] = useState("");
+  const importInput = useRef<HTMLInputElement>(null);
   const [voiceLanguage, setVoiceLanguage] = useState<VoiceLanguage>(getVoiceLanguage);
   const [voiceRate, setVoiceRate] = useState(getVoiceRate);
   const labResults = readStored<ReportResult[]>("carepath_lab_results", []);
@@ -1299,6 +1300,42 @@ function SettingsPage({ profile, bump, medicines, readings, documents, onNavigat
     link.click();
     URL.revokeObjectURL(url);
     setNotice("Your record export was prepared. Original document files are not inside this JSON; download them from Scan & Understand separately.");
+  };
+  const importData = async (file: File | null) => {
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setNotice("This backup is larger than 5 MB. Choose a smaller CARE CONNECTED backup file.");
+      return;
+    }
+    try {
+      const payload = JSON.parse(await file.text()) as { purpose?: unknown; records?: unknown };
+      if (payload?.purpose !== "Personal CARE CONNECTED browser record backup" || !payload.records || typeof payload.records !== "object" || Array.isArray(payload.records)) {
+        throw new Error("Choose a valid CARE CONNECTED JSON backup.");
+      }
+      const entries = Object.entries(payload.records as Record<string, unknown>);
+      if (entries.length > 500 || entries.some(([key]) => !/^carepath_[a-z0-9_]+$/i.test(key))) {
+        throw new Error("The backup contains unsupported record names.");
+      }
+      const serialized = entries.map(([key, value]) => ({ key, value: JSON.stringify(value) }));
+      if (serialized.some((entry) => entry.value === undefined)) throw new Error("The backup contains data that cannot be restored.");
+      if (!window.confirm(`Restore ${entries.length} saved items from this backup? This replaces CARE CONNECTED data currently stored in this browser. Original document files are not included in the backup.`)) return;
+      const previous = Object.keys(localStorage)
+        .filter((key) => key.startsWith("carepath_"))
+        .map((key) => [key, localStorage.getItem(key) ?? ""] as const);
+      try {
+        previous.forEach(([key]) => localStorage.removeItem(key));
+        serialized.forEach(({ key, value }) => localStorage.setItem(key, value as string));
+      } catch (error) {
+        Object.keys(localStorage).filter((key) => key.startsWith("carepath_")).forEach((key) => localStorage.removeItem(key));
+        previous.forEach(([key, value]) => localStorage.setItem(key, value));
+        throw error;
+      }
+      setNotice("Backup restored on this device. Original document files must be restored separately.");
+      bump();
+      window.dispatchEvent(new Event("carepath:refresh"));
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "This backup could not be restored.");
+    }
   };
   const copyAppLink = async () => {
     try {
@@ -1333,7 +1370,7 @@ function SettingsPage({ profile, bump, medicines, readings, documents, onNavigat
   };
   return <>
     <PageHeader eyebrow="YOU ARE IN CONTROL" title="Settings & Privacy" description="Manage your local record, profile, and how your information is stored." icon={<ShieldCheck size={24} />} />
-    <div className="cp-settings-grid"><Panel title="Your data on this device" eyebrow="LOCAL-FIRST"><div className="cp-privacy-summary"><span className="cp-privacy-icon"><ShieldCheck size={22} /></span><div><strong>CARE CONNECTED stores your notes in this browser</strong><p>Medicines, readings, symptom notes, visit preparation, report values, and profile details use this device’s local storage. They are not synced to a server by this demo.</p></div></div><div className="cp-data-counts"><span><strong>{medicines.length}</strong> medicines</span><span><strong>{readings.length}</strong> readings</span><span><strong>{labResults.length}</strong> report values</span><span><strong>{documents.length}</strong> document references</span><span><strong>{symptomNotes.length}</strong> symptom notes</span></div><div className="cp-settings-actions"><button className="cp-button primary" onClick={exportData}><ArrowDownToLine size={16} /> Export my record</button><button className="cp-button quiet" onClick={restoreDemo}><Sparkles size={15} /> Create device reference</button><button className="cp-button danger" onClick={() => void deleteLocalRecord()}><Trash2 size={15} /> Delete local record</button></div>{notice && <Notice tone="info">{notice}</Notice>}</Panel><Panel title="Profile & emergency details" eyebrow="OPTIONAL"><p className="cp-muted-copy">{profile.allergies || profile.emergencyName ? "Your profile includes saved personal details." : "You have not added personal allergy or trusted contact notes yet."}</p><button className="cp-button quiet" onClick={() => onNavigate("Care Circle")}>Open Care Circle profile</button></Panel></div>
+    <div className="cp-settings-grid"><Panel title="Your data on this device" eyebrow="LOCAL-FIRST"><div className="cp-privacy-summary"><span className="cp-privacy-icon"><ShieldCheck size={22} /></span><div><strong>CARE CONNECTED stores your notes in this browser</strong><p>Medicines, readings, symptom notes, visit preparation, report values, and profile details use this device’s local storage. They are not synced to a server by this demo.</p></div></div><div className="cp-data-counts"><span><strong>{medicines.length}</strong> medicines</span><span><strong>{readings.length}</strong> readings</span><span><strong>{labResults.length}</strong> report values</span><span><strong>{documents.length}</strong> document references</span><span><strong>{symptomNotes.length}</strong> symptom notes</span></div><div className="cp-settings-actions"><button className="cp-button primary" onClick={exportData}><ArrowDownToLine size={16} /> Export my record</button><button className="cp-button quiet" onClick={() => importInput.current?.click()}><Upload size={16} /> Import backup</button><input ref={importInput} type="file" accept=".json,application/json" aria-label="Choose CARE CONNECTED backup file" style={{ display: "none" }} onChange={(event) => { const file = event.currentTarget.files?.[0] ?? null; event.currentTarget.value = ""; void importData(file); }} /><button className="cp-button quiet" onClick={restoreDemo}><Sparkles size={15} /> Create device reference</button><button className="cp-button danger" onClick={() => void deleteLocalRecord()}><Trash2 size={15} /> Delete local record</button></div>{notice && <Notice tone="info">{notice}</Notice>}</Panel><Panel title="Profile & emergency details" eyebrow="OPTIONAL"><p className="cp-muted-copy">{profile.allergies || profile.emergencyName ? "Your profile includes saved personal details." : "You have not added personal allergy or trusted contact notes yet."}</p><button className="cp-button quiet" onClick={() => onNavigate("Care Circle")}>Open Care Circle profile</button></Panel></div>
     <div className="cp-settings-grid cp-settings-followup"><Panel title="Voice & reading" eyebrow="ACCESSIBILITY"><p className="cp-muted-copy">Use the Voice on/off control at the top of the app to stop or enable reading and microphone features. Read-aloud buttons work on individual sections. Browser voice recognition may use the browser’s speech service; do not say names or identifying details.</p><div className="cp-settings-voice-controls"><label>Voice language<select value={voiceLanguage} onChange={(event) => { const next = event.target.value as VoiceLanguage; setVoiceLanguage(next); saveVoiceLanguage(next); }}><option value="en">English</option><option value="kn">Kannada</option></select></label><label>Reading speed <span>{voiceRate.toFixed(2)}×</span><input type="range" min="0.65" max="1.15" step="0.05" value={voiceRate} onChange={(event) => { const next = Number(event.target.value); setVoiceRate(next); saveVoiceRate(next); }} /></label></div></Panel><Panel title="CARE CONNECTED ID & sign-in" eyebrow="ACCOUNT STATUS"><div className="cp-privacy-summary"><span className="cp-privacy-icon"><Info size={22} /></span><div><strong>This version has no login, logout, or cloud account</strong><p>“CARE CONNECTED ID” is only a reference stored in this browser. It does not verify identity, sync records, or protect a shared device with a password. Avoid using this browser for private health details if others can access it.</p></div></div><div className="cp-settings-actions"><button className="cp-button quiet" onClick={() => onNavigate("Emergency Help")}>Review emergency card</button></div></Panel></div>
     <div className="cp-settings-grid cp-settings-followup"><Panel title="Local content studio" eyebrow="FOR THIS BROWSER ONLY"><div className="cp-privacy-summary"><span className="cp-privacy-icon"><BookOpen size={22} /></span><div><strong>Preview and edit local learning cards</strong><p>Changes stay in this browser and are visible only here. They do not publish to GitHub, update other people’s apps, or provide protected administrator access.</p></div></div><div className="cp-settings-actions"><button className="cp-button quiet" onClick={() => onNavigate("Admin Preview")}>Open content studio preview <ArrowRight size={15} /></button></div></Panel><Panel title="Shared admin updates need a secure service" eyebrow="FUTURE SETUP"><p className="cp-muted-copy">To manage published content, administrator roles, approvals, and device sessions, CARE CONNECTED needs a protected server and verified sign-in. A public static app cannot securely keep administrator passwords or shared clinical updates in the browser.</p></Panel></div>
     <div className="cp-settings-grid cp-settings-followup"><Panel title="Use CARE CONNECTED on another device" eyebrow="INSTALL OR OPEN THE PUBLIC APP"><div className="cp-privacy-summary"><span className="cp-privacy-icon"><Download size={22} /></span><div><strong>Keep the app one tap away</strong><p>Install CARE CONNECTED on this device or copy its public link to open the app elsewhere. Personal notes stay in this browser and do not sync to another device.</p></div></div><div className="cp-settings-actions"><button className="cp-button primary" onClick={onInstallApp}><Download size={16} /> Install CARE CONNECTED</button><button className="cp-button quiet" onClick={() => void copyAppLink()}><Copy size={15} /> Copy app link</button></div></Panel></div>
