@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import CareGuide from "./CareGuide";
-import AdminConsole from "./AdminConsole";
+import OwnerWorkspace from "./OwnerWorkspace";
 import QuickTour from "./QuickTour";
 import SymptomGuide from "./SymptomGuide";
 import ReadAloudButton from "./ReadAloudButton";
@@ -279,7 +279,7 @@ export default function CarePathModules({ active, medicineCount, initialQuestion
       {active === "Emergency Help" && <Emergency {...shared} />}
       {active === "Learn" && <Learn {...shared} />}
       {active === "Settings" && <SettingsPage {...shared} />}
-      {active === "Admin Preview" && <AdminConsole />}
+      {active === "Owner Workspace" && <OwnerWorkspace />}
     </div>
   );
 }
