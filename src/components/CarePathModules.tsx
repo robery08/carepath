@@ -233,24 +233,29 @@ export default function CarePathModules({ active, medicineCount, initialQuestion
 
   useEffect(() => {
     let active = true;
-    fetch("/api/content", { headers: { accept: "application/json" } })
-      .then(async (response) => {
-        if (!response.ok) return null;
-        return response.json();
-      })
-      .then((payload) => {
-        if (!active || !Array.isArray(payload?.items)) return;
-        const localDrafts = getCareContent().filter((item) => item.status !== "published");
-        saveCareContent([...localDrafts, ...payload.items]);
-      })
-      .catch(() => {});
+    const refreshPublishedContent = () => {
+      fetch("/api/content", { headers: { accept: "application/json" } })
+        .then(async (response) => {
+          if (!response.ok) return null;
+          return response.json();
+        })
+        .then((payload) => {
+          if (!active || !Array.isArray(payload?.items)) return;
+          const localDrafts = getCareContent().filter((item) => item.status !== "published");
+          saveCareContent([...localDrafts, ...payload.items]);
+        })
+        .catch(() => {});
+    };
     const handleStorage = () => bump();
+    refreshPublishedContent();
     window.addEventListener("storage", handleStorage);
     window.addEventListener("carepath:refresh", handleStorage);
+    window.addEventListener("carepath:content-updated", refreshPublishedContent);
     return () => {
+      active = false;
       window.removeEventListener("storage", handleStorage);
       window.removeEventListener("carepath:refresh", handleStorage);
-      active = false;
+      window.removeEventListener("carepath:content-updated", refreshPublishedContent);
     };
   }, []);
 
