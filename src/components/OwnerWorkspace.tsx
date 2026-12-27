@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Check, ChevronRight, LayoutDashboard, LockKeyhole, Save, Settings2, ShieldCheck, Wrench } from "lucide-react";
 import AdminConsole from "./AdminConsole";
+import "./OwnerWorkspace.css";
 
 type OwnerAppConfig = { homeTitle: string; homeSubtitle: string; hiddenTools: string[] };
 const DEFAULT_CONFIG: OwnerAppConfig = { homeTitle: "", homeSubtitle: "", hiddenTools: [] };
