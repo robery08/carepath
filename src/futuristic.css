@@ -339,6 +339,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: #3ddbd4; }
 .health-monitor-overlay { background: rgba(1,5,14,.82) !important; backdrop-filter: blur(9px); }
 .health-monitor-panel { color: var(--fx-ink) !important; border: 1px solid rgba(102,180,216,.29) !important; background: linear-gradient(145deg,#101d36,#091428) !important; box-shadow: 0 30px 90px rgba(0,0,0,.56) !important; }
 .health-monitor-header, .health-monitor-toolbar { border-color: var(--fx-line) !important; }
+.health-monitor-header, .health-monitor-toolbar { background: linear-gradient(145deg,#101d36,#0c172d) !important; }
+.health-close-btn { color: #d7e8f6 !important; border-color: var(--fx-line) !important; background: rgba(17,35,59,.84) !important; }
+.metric-chip { color: #c2d4e8 !important; border-color: var(--fx-line) !important; background: rgba(8,16,33,.8) !important; }
+.metric-chip.active { color: #061924 !important; border-color: transparent !important; background: linear-gradient(105deg,var(--fx-cyan),var(--fx-teal)) !important; }
 .health-monitor-header h2, .health-monitor-toolbar h3, .health-chart-heading h3, .health-history-header h3 { color: #f0f8ff !important; }
 .health-monitor-header p, .health-monitor-toolbar p, .health-chart-heading p, .health-history-header p { color: var(--fx-muted) !important; }
 .health-summary-grid { grid-template-columns: repeat(5,minmax(0,1fr)) !important; }
