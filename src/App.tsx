@@ -42,6 +42,7 @@ import "./experience.css";
 import "./futuristic.css";
 
 const CarePathModules = lazy(() => import("./components/CarePathModules"));
+const OwnerWorkspace = lazy(() => import("./components/OwnerWorkspace"));
 const HealthMonitor = lazy(() => import("./components/HealthMonitor"));
 const MedicineCenter = lazy(() => import("./components/MedicineCenter"));
 
@@ -109,18 +110,22 @@ const navItems = [
   { name: "Care Circle", icon: Users },
   { name: "Safety Alerts", icon: AlertTriangle },
   { name: "Learn", icon: BookOpen },
-  { name: "Admin Preview", icon: ShieldCheck },
+  { name: "Owner Workspace", icon: ShieldCheck },
 ];
 
-const visibleNavItems = navItems.filter((item) => item.name !== "Admin Preview");
-const primaryNavItems = visibleNavItems.filter((item) => ["Home", "Care Threads", "ASK CARE CONNECTED"].includes(item.name));
-const everydayNavItems = visibleNavItems.filter((item) => ["My Medicines", "Scan & Upload", "Health Tracker"].includes(item.name));
-const moreNavGroups = [
-  { label: "LEARN & UNDERSTAND", names: ["Care Guide", "Symptom Guide", "Official Sources", "Learn"] },
-  { label: "MEDICINES & RECORDS", names: ["Medicine Passport", "Safety Check", "Medication Changes", "Health Timeline", "Health Calendar", "Tests & Reports"] },
-  { label: "PEOPLE & PLACES", names: ["Health Map", "Visit Prep", "Care Circle", "Safety Alerts"] },
-].map((group) => ({ ...group, items: group.names.map((name) => visibleNavItems.find((item) => item.name === name)).filter((item): item is typeof visibleNavItems[number] => Boolean(item)) }));
-const moreNavItems = moreNavGroups.flatMap((group) => group.items);
+function getNavLayout(hiddenTools: string[]) {
+  const visibleNavItems = navItems.filter((item) => item.name !== "Admin Preview" && !hiddenTools.includes(item.name));
+  const primaryNavItems = visibleNavItems.filter((item) => ["Home", "Care Threads", "ASK CARE CONNECTED"].includes(item.name));
+  const everydayNavItems = visibleNavItems.filter((item) => ["My Medicines", "Scan & Upload", "Health Tracker"].includes(item.name));
+  const moreNavGroups = [
+    { label: "LEARN & UNDERSTAND", names: ["Care Guide", "Symptom Guide", "Official Sources", "Learn"] },
+    { label: "MEDICINES & RECORDS", names: ["Medicine Passport", "Safety Check", "Medication Changes", "Health Timeline", "Health Calendar", "Tests & Reports"] },
+    { label: "PEOPLE & PLACES", names: ["Health Map", "Visit Prep", "Care Circle", "Safety Alerts"] },
+    { label: "OWNER TOOLS", names: ["Owner Workspace"] },
+  ].map((group) => ({ ...group, items: group.names.map((name) => visibleNavItems.find((item) => item.name === name)).filter((item): item is typeof visibleNavItems[number] => Boolean(item)) }));
+  const moreNavItems = moreNavGroups.flatMap((group) => group.items);
+  return { primaryNavItems, everydayNavItems, moreNavGroups, moreNavItems };
+}
 
 type RouteOverlay = "medicines" | "monitor" | null;
 type RouteState = { section: string; overlay: RouteOverlay; scrollY: number };
@@ -160,8 +165,36 @@ function readStored<T>(key: string, fallback: T): T {
   }
 }
 
+type OwnerAppConfig = { homeTitle: string; homeSubtitle: string; hiddenTools: string[] };
+const DEFAULT_OWNER_CONFIG: OwnerAppConfig = { homeTitle: "", homeSubtitle: "", hiddenTools: [] };
+
 function App() {
   const [active, setActive] = useState(() => sectionFromLocation());
+  const [siteConfig, setSiteConfig] = useState<OwnerAppConfig>(DEFAULT_OWNER_CONFIG);
+  const { primaryNavItems, everydayNavItems, moreNavGroups, moreNavItems } = useMemo(() => getNavLayout(siteConfig.hiddenTools), [siteConfig.hiddenTools]);
+
+  useEffect(() => {
+    let activeRequest = true;
+    const loadPublicConfig = () => {
+      fetch("/api/config", { headers: { accept: "application/json" } })
+        .then(async (response) => response.ok ? response.json() : null)
+        .then((value) => {
+          if (!activeRequest || !value) return;
+          setSiteConfig({
+            homeTitle: typeof value.homeTitle === "string" ? value.homeTitle : "",
+            homeSubtitle: typeof value.homeSubtitle === "string" ? value.homeSubtitle : "",
+            hiddenTools: Array.isArray(value.hiddenTools) ? value.hiddenTools.filter((name: unknown): name is string => typeof name === "string") : [],
+          });
+        })
+        .catch(() => {});
+    };
+    loadPublicConfig();
+    window.addEventListener("carepath:owner-config-updated", loadPublicConfig);
+    return () => {
+      activeRequest = false;
+      window.removeEventListener("carepath:owner-config-updated", loadPublicConfig);
+    };
+  }, []);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [moreToolsOpen, setMoreToolsOpen] = useState(false);
   const [showMedicines, setShowMedicines] = useState(false);
@@ -670,6 +703,8 @@ function HomeDashboard({ medicines, readings, medicationLog, reminders, onNaviga
     documents: "Saved documents:", noDocuments: "No original documents are saved in this browser.", noMatch: "Your saved records do not answer this question. I will not guess from unrelated records. Open the relevant record, or ask CARE CONNECTED for general information.",
     medicinesSource: "Medicine entries saved in this browser", readingsSource: "Health readings entered in this browser", docsSource: "Document names and review status saved in this browser",
   };
+  const homeHeading = actionLanguage === "en" && siteConfig.homeTitle.trim() ? siteConfig.homeTitle : actionCopy.heading;
+  const homeIntro = actionLanguage === "en" && siteConfig.homeSubtitle.trim() ? siteConfig.homeSubtitle : actionCopy.intro;
   const nextStep = personalMedicines.length === 0 && personalReadings.length === 0
     ? { title: "Start with one useful thing", detail: "Add a medicine from its label, scan a report, or simply leave this space empty until you need it.", action: "Scan a document", route: "Scan & Upload", icon: <ScanLine size={20} /> }
     : personalMedicines.length === 0
@@ -730,9 +765,9 @@ function HomeDashboard({ medicines, readings, medicationLog, reminders, onNaviga
   };
   return <>
     <section className="cp-action-center" aria-labelledby="cp-action-center-title">
-      <div className="cp-action-center-heading"><span className="cp-action-center-icon"><HeartPulse size={20} /></span><div><span className="cp-eyebrow">ONE PLACE TO START · {actionLanguage === "kn" ? "ಸರಳವಾಗಿ ಪ್ರಾರಂಭಿಸಿ" : "START SIMPLY"}</span><h2 id="cp-action-center-title">{actionCopy.heading}</h2><p>{actionCopy.intro}</p></div><div className="cp-action-center-language" role="group" aria-label="Action center language"><button type="button" className={actionLanguage === "en" ? "selected" : ""} aria-pressed={actionLanguage === "en"} onClick={() => { setActionLanguage("en"); saveVoiceLanguage("en"); }}>English</button><button type="button" className={actionLanguage === "kn" ? "selected" : ""} aria-pressed={actionLanguage === "kn"} onClick={() => { setActionLanguage("kn"); saveVoiceLanguage("kn"); }}>ಕನ್ನಡ</button></div></div>
+      <div className="cp-action-center-heading"><span className="cp-action-center-icon"><HeartPulse size={20} /></span><div><span className="cp-eyebrow">ONE PLACE TO START · {actionLanguage === "kn" ? "ಸರಳವಾಗಿ ಪ್ರಾರಂಭಿಸಿ" : "START SIMPLY"}</span><h2 id="cp-action-center-title">{homeHeading}</h2><p>{homeIntro}</p></div><div className="cp-action-center-language" role="group" aria-label="Action center language"><button type="button" className={actionLanguage === "en" ? "selected" : ""} aria-pressed={actionLanguage === "en"} onClick={() => { setActionLanguage("en"); saveVoiceLanguage("en"); }}>English</button><button type="button" className={actionLanguage === "kn" ? "selected" : ""} aria-pressed={actionLanguage === "kn"} onClick={() => { setActionLanguage("kn"); saveVoiceLanguage("kn"); }}>ಕನ್ನಡ</button></div></div>
       <form className="cp-action-center-form" onSubmit={submitActionQuestion}>
-        <textarea value={actionQuestion} onChange={(event) => setActionQuestion(event.target.value)} placeholder={actionCopy.placeholder} rows={2} maxLength={1200} aria-label={actionCopy.heading} />
+        <textarea value={actionQuestion} onChange={(event) => setActionQuestion(event.target.value)} placeholder={actionCopy.placeholder} rows={2} maxLength={1200} aria-label={homeHeading} />
         <div className="cp-action-center-buttons">
           <button className="cp-button cp-today-primary" type="submit"><Search size={16} /> {useSavedRecords ? actionCopy.showRecords : actionCopy.ask}</button>
           <button className="cp-button quiet" type="button" onClick={onStartVoice}><Mic size={16} /> {actionCopy.speak}</button>
