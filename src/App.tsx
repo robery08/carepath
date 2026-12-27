@@ -849,7 +849,7 @@ function CareThreadExperience({ onNavigate, onOpenMonitor, onAskQuestion }: { on
 function ModuleLoading({ overlay = false }: { overlay?: boolean }) { return <div className={`cp-loading ${overlay ? "overlay" : ""}`}><span /><strong>Opening your workspace…</strong></div>; }
 
 function App() {
-  const isOwnerPage = window.location.pathname.replace(/\\/+$/, "") === "/admin";
+  const isOwnerPage = window.location.pathname === "/admin" || window.location.pathname === "/admin/";
   if (isOwnerPage) {
     return <Suspense fallback={<ModuleLoading />}><OwnerWorkspace /></Suspense>;
   }
