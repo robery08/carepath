@@ -17,7 +17,7 @@ export async function requireAdmin(request, env) {
   const teamDomain = String(env.ACCESS_TEAM_DOMAIN || "").replace(/\/$/, "");
   const audience = String(env.ACCESS_AUD || "");
   const owner = String(env.ADMIN_OWNER_EMAIL || "").trim().toLowerCase();
-  const reviewers = String(env.ADMIN_REVIEWER_EMAILS || "").split(",").map((value) => value.trim().toLowerCase()).filter(Boolean);
+  const reviewers = String(env.ADMIN_REVIEWER_EMAILS || "").split(",").map((value) => value.trim().toLowerCase()).filter(Boolean).slice(0, 2);
   if (!teamDomain || !audience || !owner || !env.CARE_DB) {
     return { response: json({ error: "admin_not_configured" }, 503) };
   }
