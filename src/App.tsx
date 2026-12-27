@@ -240,27 +240,22 @@ function App() {
       try { localStorage.setItem("carepath_reminders", JSON.stringify(updated)); } catch { /* The in-app reminder still appears for this session. */ }
       setReminders(updated);
       setDueReminder(due[0]);
+      const vibrationEnabled = readStored<boolean>("carepath_reminder_vibration", true);
       if (document.visibilityState === "hidden" && "Notification" in window && Notification.permission === "granted" && "serviceWorker" in navigator) {
-        void navigator.serviceWorker.ready.then((registration) => Promise.all(due.map((reminder) => registration.showNotification("CARE CONNECTED reminder", { body: `${reminder.name} · ${reminder.time}. Check your current instructions.`, icon: `${import.meta.env.BASE_URL}favicon.svg`, tag: reminder.id })))).catch(() => { /* Browser notifications are optional; the in-app reminder remains available. */ });
+        const notificationOptions = {
+          body: `${due[0].name} · ${due[0].time}. Check your current instructions.`,
+          icon: `${import.meta.env.BASE_URL}favicon.svg`,
+          tag: due[0].id,
+          silent: false,
+          requireInteraction: true,
+          ...(vibrationEnabled ? { vibrate: [220, 100, 220] } : {}),
+        } as NotificationOptions;
+        void navigator.serviceWorker.ready.then((registration) => registration.showNotification("CARE CONNECTED reminder", notificationOptions)).catch(() => { /* Browser notifications are optional; the in-app reminder remains available. */ });
       }
-      try { if (navigator.vibrate) navigator.vibrate([180, 90, 180]); } catch { /* Vibration is optional and device-specific. */ }
-      if (readStored<boolean>("carepath_reminder_sound", false)) {
-        try {
-          const AudioContextConstructor = window.AudioContext;
-          if (AudioContextConstructor) {
-            const context = new AudioContextConstructor();
-            const oscillator = context.createOscillator();
-            const gain = context.createGain();
-            oscillator.frequency.value = 740;
-            gain.gain.value = 0.045;
-            oscillator.connect(gain);
-            gain.connect(context.destination);
-            oscillator.start();
-            oscillator.stop(context.currentTime + 0.22);
-            oscillator.onended = () => { void context.close(); };
-          }
-        } catch { /* Device audio policies may block background sound. */ }
+      if (vibrationEnabled) {
+        try { if (navigator.vibrate) navigator.vibrate([220, 100, 220]); } catch { /* Vibration is optional and device-specific. */ }
       }
+      if (readStored<boolean>("carepath_reminder_sound", true)) void playReminderTone();      }
     };
     checkReminders();
     const timer = window.setInterval(checkReminders, 15_000);
@@ -575,11 +570,36 @@ function DoseConfirm({ medicines, onCancel, onConfirm }: { medicines: Medicine[]
   return <div className="cp-modal-backdrop" role="presentation"><section className="cp-dose-modal" role="dialog" aria-modal="true" aria-labelledby="cp-dose-title"><button className="cp-modal-close" onClick={onCancel} aria-label="Close dose confirmation"><X size={19} /></button><span className="cp-guide-modal-icon"><Check size={22} /></span><span className="cp-eyebrow">PERSONAL NOTE ONLY</span><h2 id="cp-dose-title">Which medicine did you take?</h2><p>Choose one to save a time-stamped note. CARE CONNECTED cannot confirm a dose or change your prescription.</p>{medicines.length ? <div className="cp-dose-options">{medicines.map((medicine) => <label key={medicine.id}><input type="radio" name="voice-dose" value={medicine.id} checked={selected === medicine.id} onChange={() => setSelected(medicine.id)} /><span><strong>{medicine.name}</strong><small>{medicine.strength} · {medicine.schedule || "No time note"}</small></span></label>)}</div> : <p>No medicines are saved yet. Add details from your current source first.</p>}<div className="cp-guide-modal-footer"><button className="cp-button quiet" onClick={onCancel}>Cancel</button><button className="cp-button primary" disabled={!medicines.length} onClick={() => { const medicine = medicines.find((item) => item.id === selected); if (medicine) onConfirm(medicine); }}>Save dose note</button></div></section></div>;
 }
 
+let reminderAudioContext: AudioContext | null = null;
+function playReminderTone() {
+  try {
+    const AudioContextConstructor = window.AudioContext;
+    if (!AudioContextConstructor) return false;
+    const context = reminderAudioContext ?? (reminderAudioContext = new AudioContextConstructor());
+    void context.resume();
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.type = "sine";
+    oscillator.frequency.value = 740;
+    gain.gain.setValueAtTime(0.0001, context.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.045, context.currentTime + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.32);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start();
+    oscillator.stop(context.currentTime + 0.34);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function ReminderCenter({ medicines, reminders, onSave, onClose }: { medicines: Medicine[]; reminders: Reminder[]; onSave: (next: Reminder[]) => void; onClose: () => void }) {
   const [medicineId, setMedicineId] = useState(medicines[0]?.id || "");
   const [time, setTime] = useState("08:00");
   const [message, setMessage] = useState("");
-  const [soundEnabled, setSoundEnabled] = useState(() => readStored<boolean>("carepath_reminder_sound", false));
+  const [soundEnabled, setSoundEnabled] = useState(() => readStored<boolean>("carepath_reminder_sound", true));
+  const [vibrationEnabled, setVibrationEnabled] = useState(() => readStored<boolean>("carepath_reminder_vibration", true));
   const add = () => {
     const medicine = medicines.find((item) => item.id === medicineId);
     if (!medicine) { setMessage("Add a medicine first, using your current prescription or package."); return; }
@@ -593,7 +613,7 @@ function ReminderCenter({ medicines, reminders, onSave, onClose }: { medicines: 
     catch { setMessage("Notifications could not be enabled here. In-app reminders still work while CARE CONNECTED is open."); }
   };
   const update = (id: string, patch: Partial<Reminder>) => onSave(reminders.map((item) => item.id === id ? { ...item, ...patch } : item));
-  return <div className="cp-modal-backdrop" role="presentation"><section className="cp-reminder-modal" role="dialog" aria-modal="true" aria-labelledby="cp-reminder-title"><button className="cp-modal-close" onClick={onClose} aria-label="Close reminders"><X size={19} /></button><span className="cp-guide-modal-icon"><BellRing size={22} /></span><span className="cp-eyebrow">PERSONAL TIME NOTES</span><h2 id="cp-reminder-title">Medicine reminders</h2><p>Set a daily reminder time copied from your current instructions. It only runs while this page is open; it is not a background alarm or clinical instruction.</p><div className="cp-reminder-form"><label>Medicine<select value={medicineId} onChange={(event) => setMedicineId(event.target.value)}>{medicines.length ? medicines.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.strength}</option>) : <option value="">Add a medicine first</option>}</select></label><label>Reminder time<input type="time" value={time} onChange={(event) => setTime(event.target.value)} /></label><button className="cp-button primary" onClick={add}><Plus size={16} /> Add reminder</button></div>{message && <p className="cp-voice-status" role="status">{message}</p>}<div className="cp-reminder-list">{reminders.map((item) => <div key={item.id}><span><strong>{item.name}</strong><small>{item.time} · daily personal note</small></span><label className="cp-switch"><input type="checkbox" checked={item.enabled} onChange={(event) => update(item.id, { enabled: event.target.checked, lastFiredDate: undefined })} /><span>{item.enabled ? "On" : "Off"}</span></label><button aria-label={`Remove reminder for ${item.name}`} onClick={() => onSave(reminders.filter((reminder) => reminder.id !== item.id))}><X size={16} /></button></div>)}</div><div className="cp-reminder-actions"><button className="cp-button quiet" onClick={allowNotifications}><Bell size={16} /> Enable browser notifications</button><button className="cp-button quiet" aria-pressed={soundEnabled} onClick={() => { const next = !soundEnabled; setSoundEnabled(next); try { localStorage.setItem("carepath_reminder_sound", JSON.stringify(next)); } catch { /* Optional preference. */ } setMessage(next ? "Reminder sound enabled where the device permits it." : "Reminder sound disabled."); }}>Sound: {soundEnabled ? "On" : "Off"}</button></div><div className="cp-voice-privacy"><Info size={15} /> Notifications need your explicit browser permission. Timing varies by device; no reminder is guaranteed if the browser is closed.</div><div className="cp-guide-modal-footer"><button className="cp-button quiet" onClick={onClose}>Close</button></div></section></div>;
+  return <div className="cp-modal-backdrop" role="presentation"><section className="cp-reminder-modal" role="dialog" aria-modal="true" aria-labelledby="cp-reminder-title"><button className="cp-modal-close" onClick={onClose} aria-label="Close reminders"><X size={19} /></button><span className="cp-guide-modal-icon"><BellRing size={22} /></span><span className="cp-eyebrow">PERSONAL TIME NOTES</span><h2 id="cp-reminder-title">Medicine reminders</h2><p>Set a daily reminder time copied from your current instructions. It only runs while this page is open; it is not a background alarm or clinical instruction.</p><div className="cp-reminder-form"><label>Medicine<select value={medicineId} onChange={(event) => setMedicineId(event.target.value)}>{medicines.length ? medicines.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.strength}</option>) : <option value="">Add a medicine first</option>}</select></label><label>Reminder time<input type="time" value={time} onChange={(event) => setTime(event.target.value)} /></label><button className="cp-button primary" onClick={add}><Plus size={16} /> Add reminder</button></div>{message && <p className="cp-voice-status" role="status">{message}</p>}<div className="cp-reminder-list">{reminders.map((item) => <div key={item.id}><span><strong>{item.name}</strong><small>{item.time} · daily personal note</small></span><label className="cp-switch"><input type="checkbox" checked={item.enabled} onChange={(event) => update(item.id, { enabled: event.target.checked, lastFiredDate: undefined })} /><span>{item.enabled ? "On" : "Off"}</span></label><button aria-label={`Remove reminder for ${item.name}`} onClick={() => onSave(reminders.filter((reminder) => reminder.id !== item.id))}><X size={16} /></button></div>)}</div><div className="cp-reminder-actions"><button className="cp-button quiet" onClick={allowNotifications}><Bell size={16} /> Enable browser notifications</button><button className="cp-button quiet" aria-pressed={soundEnabled} onClick={() => { const next = !soundEnabled; setSoundEnabled(next); try { localStorage.setItem("carepath_reminder_sound", JSON.stringify(next)); } catch { /* Optional preference. */ } if (next) { void playReminderTone(); setMessage("Sound enabled. A short test tone should play; future reminders use this setting."); } else setMessage("Reminder sound disabled."); }}>Sound: {soundEnabled ? "On" : "Off"}</button><button className="cp-button quiet" aria-pressed={vibrationEnabled} onClick={() => { const next = !vibrationEnabled; setVibrationEnabled(next); try { localStorage.setItem("carepath_reminder_vibration", JSON.stringify(next)); } catch { /* Optional preference. */ } if (next && navigator.vibrate) navigator.vibrate([160, 80, 160]); setMessage(next ? "Vibration enabled where this device and browser support it." : "Reminder vibration disabled."); }}>Vibration: {vibrationEnabled ? "On" : "Off"}</button></div><div className="cp-voice-privacy"><Info size={15} /> Notifications need your explicit browser permission. Timing varies by device; no reminder is guaranteed if the browser is closed.</div><div className="cp-guide-modal-footer"><button className="cp-button quiet" onClick={onClose}>Close</button></div></section></div>;
 }
 
 function HomeDashboard({ medicines, readings, medicationLog, reminders, onNavigate, onOpenMonitor, onOpenReminders, onMarkDose, onAskQuestion, onStartVoice, onUploadFile }: {
