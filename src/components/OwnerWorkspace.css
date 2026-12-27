@@ -113,3 +113,161 @@
   .cp-owner-tools-head { align-items: flex-start; flex-direction: column; }
   .cp-owner-workspace .cp-admin-hero { align-items: flex-start; }
 }
+
+.cp-owner-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(340px, .9fr);
+  align-items: start;
+  gap: 1rem;
+}
+.cp-owner-settings { min-width: 0; }
+.cp-owner-preview {
+  position: sticky;
+  top: 1rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid #2b4265;
+  border-radius: 20px;
+  background: linear-gradient(155deg, #101e39, #0a1326 72%);
+  color: #eaf3ff;
+  box-shadow: 0 18px 38px rgba(2, 8, 23, .2);
+}
+.cp-owner-preview-top {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  margin-bottom: .85rem;
+}
+.cp-owner-preview-top > div { display: grid; gap: .2rem; }
+.cp-owner-preview-top strong { font-size: .94rem; }
+.cp-owner-preview-top small { color: #94a8c7; font-size: .75rem; }
+.cp-owner-preview-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #35d6ac;
+  box-shadow: 0 0 12px #35d6ac;
+}
+.cp-owner-preview-window {
+  overflow: hidden;
+  border: 1px solid #2c4265;
+  border-radius: 16px;
+  background: #071226;
+}
+.cp-owner-preview-header {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  padding: .85rem;
+  border-bottom: 1px solid #1e3455;
+  background: #09152c;
+}
+.cp-owner-preview-logo {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 12px;
+  color: white;
+  background: linear-gradient(135deg, #10c8cb, #6676fb);
+}
+.cp-owner-preview-header > div { display: grid; gap: .12rem; }
+.cp-owner-preview-header strong { font-size: .82rem; letter-spacing: .02em; }
+.cp-owner-preview-header small { color: #a5bad7; font-size: .64rem; }
+.cp-owner-preview-online {
+  margin-left: auto;
+  color: #6ae0c0;
+  font-size: .67rem;
+}
+.cp-owner-preview-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  padding: .7rem .8rem;
+}
+.cp-owner-preview-toolbar span,
+.cp-owner-preview-actions span {
+  padding: .4rem .55rem;
+  border: 1px solid #304768;
+  border-radius: 9px;
+  color: #c9dbf5;
+  background: #101e38;
+  font-size: .66rem;
+}
+.cp-owner-preview-hero {
+  margin: .25rem .75rem .8rem;
+  padding: 1rem;
+  border: 1px solid #36549a;
+  border-radius: 16px;
+  background: radial-gradient(circle at 100% 0%, rgba(84, 93, 210, .42), transparent 55%), linear-gradient(120deg, #123b68, #29245c);
+}
+.cp-owner-preview-hero .cp-eyebrow { color: #59e3e5; font-size: .58rem; }
+.cp-owner-preview-hero h2 {
+  margin: .48rem 0;
+  color: #fff;
+  font-size: clamp(1rem, 1.7vw, 1.45rem);
+  line-height: 1.2;
+}
+.cp-owner-preview-hero p {
+  margin: 0;
+  color: #d1ddf4;
+  font-size: .74rem;
+  line-height: 1.5;
+}
+.cp-owner-preview-search {
+  overflow: hidden;
+  margin-top: .8rem;
+  padding: .65rem .7rem;
+  border: 1px solid #68789a;
+  border-radius: 10px;
+  color: #9aaeca;
+  background: #10192d;
+  font-size: .68rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-owner-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  margin-top: .55rem;
+}
+.cp-owner-preview-actions span:first-child {
+  border-color: #0db9c2;
+  color: #031e30;
+  background: linear-gradient(100deg, #35d7cd, #8b8af8);
+  font-weight: 800;
+}
+.cp-owner-preview-tools { padding: .1rem .85rem .9rem; }
+.cp-owner-preview-section-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: .55rem;
+}
+.cp-owner-preview-section-title strong { font-size: .76rem; }
+.cp-owner-preview-section-title small { color: #91a7c5; font-size: .65rem; }
+.cp-owner-preview-tools > div:last-child { display: flex; flex-wrap: wrap; gap: .38rem; }
+.cp-owner-preview-tools > div:last-child span {
+  padding: .34rem .48rem;
+  border: 1px solid #273e60;
+  border-radius: 8px;
+  color: #c2d2eb;
+  background: #0e1b34;
+  font-size: .64rem;
+}
+.cp-owner-preview-open {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  margin: .75rem 0 0;
+  color: #63dce0;
+  font-size: .78rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+.cp-owner-preview-open:hover { text-decoration: underline; }
+@media (max-width: 1080px) {
+  .cp-owner-layout { grid-template-columns: 1fr; }
+  .cp-owner-preview { position: static; }
+}
