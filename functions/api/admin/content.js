@@ -66,6 +66,8 @@ export async function onRequestPut(context) {
 }
 
 export async function onRequest(context) {
+  if (context.request.method === "GET") return onRequestGet(context);
+  if (context.request.method === "PUT") return onRequestPut(context);
   if (context.request.method === "OPTIONS") return new Response(null, { status: 204, headers: { "allow": "GET, PUT, OPTIONS" } });
   return json({ error: "method_not_allowed" }, 405);
 }
