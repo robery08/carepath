@@ -255,7 +255,7 @@ function App() {
       if (vibrationEnabled) {
         try { if (navigator.vibrate) navigator.vibrate([220, 100, 220]); } catch { /* Vibration is optional and device-specific. */ }
       }
-      if (readStored<boolean>("carepath_reminder_sound", true)) void playReminderTone();      }
+      if (readStored<boolean>("carepath_reminder_sound", true)) void playReminderTone();
     };
     checkReminders();
     const timer = window.setInterval(checkReminders, 15_000);
