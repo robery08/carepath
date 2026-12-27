@@ -14,6 +14,6 @@ export async function onRequestGet({ env }) {
 }
 
 export async function onRequest(context) {
-  if (context.request.method !== "GET") return json({ error: "method_not_allowed" }, 405);
-  return onRequestGet(context);
+  if (context.request.method === "GET") return onRequestGet(context);
+  return json({ error: "method_not_allowed" }, 405);
 }
