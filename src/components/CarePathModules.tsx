@@ -250,6 +250,7 @@ export default function CarePathModules({ active, medicineCount, initialQuestion
     return () => {
       window.removeEventListener("storage", handleStorage);
       window.removeEventListener("carepath:refresh", handleStorage);
+      active = false;
     };
   }, []);
 
