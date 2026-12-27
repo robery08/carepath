@@ -110,7 +110,6 @@ const navItems = [
   { name: "Care Circle", icon: Users },
   { name: "Safety Alerts", icon: AlertTriangle },
   { name: "Learn", icon: BookOpen },
-  { name: "Owner Workspace", icon: ShieldCheck },
 ];
 
 function getNavLayout(hiddenTools: string[]) {
@@ -121,7 +120,6 @@ function getNavLayout(hiddenTools: string[]) {
     { label: "LEARN & UNDERSTAND", names: ["Care Guide", "Symptom Guide", "Official Sources", "Learn"] },
     { label: "MEDICINES & RECORDS", names: ["Medicine Passport", "Safety Check", "Medication Changes", "Health Timeline", "Health Calendar", "Tests & Reports"] },
     { label: "PEOPLE & PLACES", names: ["Health Map", "Visit Prep", "Care Circle", "Safety Alerts"] },
-    { label: "OWNER TOOLS", names: ["Owner Workspace"] },
   ].map((group) => ({ ...group, items: group.names.map((name) => visibleNavItems.find((item) => item.name === name)).filter((item): item is typeof visibleNavItems[number] => Boolean(item)) }));
   const moreNavItems = moreNavGroups.flatMap((group) => group.items);
   return { primaryNavItems, everydayNavItems, moreNavGroups, moreNavItems };
@@ -168,7 +166,7 @@ function readStored<T>(key: string, fallback: T): T {
 type OwnerAppConfig = { homeTitle: string; homeSubtitle: string; hiddenTools: string[] };
 const DEFAULT_OWNER_CONFIG: OwnerAppConfig = { homeTitle: "", homeSubtitle: "", hiddenTools: [] };
 
-function App() {
+function PublicApp() {
   const [active, setActive] = useState(() => sectionFromLocation());
   const [siteConfig, setSiteConfig] = useState<OwnerAppConfig>(DEFAULT_OWNER_CONFIG);
   const { primaryNavItems, everydayNavItems, moreNavGroups, moreNavItems } = useMemo(() => getNavLayout(siteConfig.hiddenTools), [siteConfig.hiddenTools]);
@@ -849,6 +847,14 @@ function CareThreadExperience({ onNavigate, onOpenMonitor, onAskQuestion }: { on
   </section>;
 }
 function ModuleLoading({ overlay = false }: { overlay?: boolean }) { return <div className={`cp-loading ${overlay ? "overlay" : ""}`}><span /><strong>Opening your workspace…</strong></div>; }
+
+function App() {
+  const isOwnerPage = window.location.pathname.replace(/\\/+$/, "") === "/admin";
+  if (isOwnerPage) {
+    return <Suspense fallback={<ModuleLoading />}><OwnerWorkspace /></Suspense>;
+  }
+  return <PublicApp />;
+}
 
 export default App;
 
