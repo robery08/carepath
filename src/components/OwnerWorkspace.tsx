@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, ChevronRight, LayoutDashboard, LockKeyhole, Save, Settings2, ShieldCheck, Wrench } from "lucide-react";
+import { Check, ChevronRight, HeartPulse, LayoutDashboard, LockKeyhole, Save, Settings2, ShieldCheck, Wrench } from "lucide-react";
 import AdminConsole from "./AdminConsole";
 import "./OwnerWorkspace.css";
 
