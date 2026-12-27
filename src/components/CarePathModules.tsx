@@ -6,7 +6,7 @@ import SymptomGuide from "./SymptomGuide";
 import ReadAloudButton from "./ReadAloudButton";
 import AskAssistantChat from "./AskAssistantChat";
 import MedlinePlusLookup from "./MedlinePlusLookup";
-import { findPublishedCareContent, getPublishedCareContent, type CareContent } from "../careContent";
+import { findPublishedCareContent, getCareContent, getPublishedCareContent, saveCareContent, type CareContent } from "../careContent";
 import { clearDocumentFiles, deleteDocumentFile, getDocumentFile, saveDocumentFile } from "../documentFiles";
 import { readDocumentText } from "../documentReader";
 import { getVoiceLanguage, getVoiceRate, saveVoiceLanguage, saveVoiceRate } from "../voice";
@@ -232,6 +232,18 @@ export default function CarePathModules({ active, medicineCount, initialQuestion
   const bump = () => setRefresh((current) => current + 1);
 
   useEffect(() => {
+    let active = true;
+    fetch("/api/content", { headers: { accept: "application/json" } })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        return response.json();
+      })
+      .then((payload) => {
+        if (!active || !Array.isArray(payload?.items)) return;
+        const localDrafts = getCareContent().filter((item) => item.status !== "published");
+        saveCareContent([...localDrafts, ...payload.items]);
+      })
+      .catch(() => {});
     const handleStorage = () => bump();
     window.addEventListener("storage", handleStorage);
     window.addEventListener("carepath:refresh", handleStorage);
