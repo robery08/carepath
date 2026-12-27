@@ -46,7 +46,7 @@ export async function onRequestPut(context) {
   if (!["published", "updated", "archived", "rollback"].includes(action) || typeof contentTitle !== "string" || contentTitle.length > 120 || !Number.isInteger(revision)) {
     return json({ error: "invalid_change" }, 400);
   }
-  if (action !== "archived" && auth.user.role !== "owner") return json({ error: "owner_approval_required" }, 403);
+  if (auth.user.role !== "owner") return json({ error: "owner_approval_required" }, 403);
 
   const now = new Date().toISOString();
   const publishedSnapshot = items.filter((item) => item.status === "published");
