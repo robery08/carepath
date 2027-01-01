@@ -526,6 +526,7 @@ function PublicApp() {
         <div className="sidebar-bottom">
           <button className={`emergency-nav ${active === "Emergency Help" ? "selected" : ""}`} onClick={() => openSection("Emergency Help")}><Siren size={18} /><span>Emergency Help</span><ArrowRight size={14} /></button>
           <button className={`nav-item ${active === "Settings" ? "active" : ""}`} onClick={() => openSection("Settings")}><Settings size={18} /><span>Settings & Privacy</span></button>
+          <a className="nav-item cp-owner-link" href={import.meta.env.VITE_ADMIN_APP_URL || "/admin"}><ShieldCheck size={18} /><span>Owner Admin</span></a>
           <div className="cp-offline-note"><span /> Saved locally on this device</div>
         </div>
       </aside>
